@@ -1,0 +1,12 @@
+services:
+  land-finder:
+    build: .
+    ports:
+      - "127.0.0.1:8501:8501"
+    volumes:
+      - land-data:/data
+    environment:
+      LAND_API_KEY: ${LAND_API_KEY:-}
+    restart: unless-stopped
+volumes:
+  land-data:
