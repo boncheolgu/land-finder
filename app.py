@@ -43,6 +43,30 @@ def main():
     with a:
         st.link_button('네이버 부동산 지도 열기','https://fin.land.naver.com/map'); st.link_button('네이버 웹에서 토지 매물 검색','https://search.naver.com/search.naver?query='+quote(f'{region} {local} 토지 매매 분할'))
         st.caption('외부 검색 링크입니다. 네이버 매물 자동 수집은 제공하지 않습니다.')
+        with st.expander('네이버 토지 매물 자동 조회 (실험적)'):
+            st.warning('비공식 API입니다. 접근 제한 시 중단하며 실시간 호환성은 아직 검증되지 않았습니다.')
+            from naver_land import search
+            ncode=st.text_input('네이버 법정동 코드 (10자리)', '')
+            nlat=st.number_input('검색 중심 위도',33.0,39.0,37.3,format="%.6f")
+            nlon=st.number_input('검색 중심 경도',124.0,132.0,127.6,format="%.6f")
+            pages=st.slider('최대 페이지',1,5,2)
+            if st.button('네이버 매물 조회'):
+                st.session_state.pop('naver_rows',None)
+                try:
+                    st.session_state['naver_rows']=search(ncode,region,nlat,nlon,pages)
+                except Exception as e: st.error('조회 실패: '+str(e))
+            rows=st.session_state.get('naver_rows',[])
+            if rows:
+                nd=metrics(pd.DataFrame(rows))
+                nd=nd[((nd['가격만원']<=budget)|(include & nd['분할가능'].eq(1))) & nd['면적평'].between(amin,amax)]
+                st.dataframe(nd,hide_index=True,column_config={'URL':st.column_config.LinkColumn('원문')})
+                csv_download(nd,'naver_listings.csv')
+                if st.button('조회된 후보 저장'):
+                    with conn() as db:
+                        for _,x in nd.iterrows():
+                            if not db.execute('SELECT 1 FROM listings WHERE url=?',(x['URL'],)).fetchone():
+                                db.execute('INSERT INTO listings(region,address,kind,zone,area,price,split,url,note) VALUES (?,?,?,?,?,?,?,?,?)',tuple(x[k] for k in COLS))
+                    st.success('신규 후보 저장 완료')
         with st.expander('매물 직접 등록 / CSV 가져오기'):
             with st.form('add'):
                 r=st.text_input('지역',region); addr=st.text_input('주소'); kind=st.text_input('지목'); zone=st.text_input('용도지역'); area=st.number_input('면적 (㎡)',min_value=0.01,value=264.46); price=st.number_input('가격 (만원)',min_value=1.0,value=8000.0); split=st.checkbox('분할매매 명시'); url=st.text_input('원문 URL'); note=st.text_area('메모'); submitted=st.form_submit_button('저장')
